@@ -30,19 +30,62 @@ h1, h2, h3 { letter-spacing: -0.015em; }
 .eyebrow { font-family: ui-monospace, Consolas, monospace; font-size: .74rem; letter-spacing: .12em;
            text-transform: uppercase; color: #b3243f; margin-bottom: -.4rem; }
 .disclaimer { color: #a86400; font-size: .85rem; }
+.hit { background:#fbf3f4; border-left:4px solid #b3243f; padding:.5rem .8rem; margin:.3rem 0 .5rem; }
 </style>
 """
+INFO = ":material/info:"
 
 
 def page_setup(title: str) -> None:
+    from .identitas import JUDUL, KELOMPOK
     st.set_page_config(page_title=f"{title} · EKG Aritmia", page_icon="🫀", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
-    st.sidebar.markdown('<span class="disclaimer">Untuk pembelajaran, bukan alat diagnosis medis.</span>',
-                        unsafe_allow_html=True)
+    st.sidebar.markdown(f"**{JUDUL}**  \n{KELOMPOK}")
+    st.sidebar.markdown('<span class="disclaimer">Untuk pembelajaran, bukan alat diagnosis medis. '
+                        'Klik tombol <b>ⓘ</b> di mana saja untuk melihat penjelasannya.</span>', unsafe_allow_html=True)
 
 
 def eyebrow(text: str) -> None:
     st.markdown(f'<div class="eyebrow">{text}</div>', unsafe_allow_html=True)
+
+
+# ---------- penjelasan yang muncul saat diklik ----------
+fmt = lambda v, n=2: f"{v:,.{n}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+fint = lambda v: f"{int(v):,}".replace(",", ".")
+
+
+def hitung(md: str) -> None:
+    """Kotak hitungan dengan angka rekaman (HTML sederhana: <b>, <br>)."""
+    st.markdown(f'<div class="hit">{md}</div>', unsafe_allow_html=True)
+
+
+def _isi(body) -> None:
+    if callable(body):
+        body()
+    else:
+        st.markdown(body)
+
+
+def jelaskan(body, label: str = "Penjelasan", where=None) -> None:
+    """Tombol kecil; bila diklik muncul jendela berisi penjelasan, rumus, dan hitungan.
+
+    body boleh teks Markdown (rumus di antara $$ … $$) atau fungsi tanpa argumen yang menggambar isinya.
+    """
+    with (where or st).popover(label, icon=INFO):
+        _isi(body)
+
+
+def metric(col, label: str, value, body, delta=None, **kw) -> None:
+    """st.metric ditambah tombol penjelasan di bawahnya."""
+    col.metric(label, value, delta, **kw)
+    jelaskan(body, "Penjelasan", col)
+
+
+def judul(text: str, body, label: str = "Cara membaca") -> None:
+    """Subjudul bagian dengan tombol penjelasan di kanannya."""
+    c = st.columns([4, 1], vertical_alignment="bottom")
+    c[0].subheader(text)
+    jelaskan(body, label, c[1])
 
 
 # ---------- nilai widget yang bertahan antarhalaman ----------
@@ -84,10 +127,25 @@ def sidebar_record() -> Record | None:
     sources = [SRC_MIT, SRC_SYN, SRC_UP]
     _keep("src", SRC_SYN, sources)
     src = sb.radio("Sumber", sources, key="src", on_change=_save, args=("src",))
+    jelaskan("""**Sumber rekaman** menentukan sinyal EKG yang diolah di semua halaman.
+
+- **MIT-BIH (PhysioNet):** rekaman asli pasien dari MIT-BIH Arrhythmia Database, ±30 menit, 360 Hz,
+  lengkap dengan anotasi tiap detak dari ahli jantung. Dipakai untuk menguji ketepatan aplikasi.
+- **Contoh sintetis:** sinyal buatan komputer berdurasi 60 detik. Karena versi bersihnya diketahui,
+  aplikasi bisa menghitung SNR (seberapa bersih hasil filter).
+- **Unggah berkas:** rekaman Anda sendiri (WFDB, EDF, HL7 aECG, MAT, CSV/TXT).""", "Apa itu sumber?", sb)
     rec = None
     if src == SRC_MIT:
         _keep("mit", 100)
         name = sb.selectbox("Nomor rekaman", sorted(DS1 + DS2), key="mit", on_change=_save, args=("mit",))
+        jelaskan(f"""Nomor rekaman MIT-BIH. Ada {len(DS1 + DS2)} rekaman yang dipakai; empat rekaman pasien
+alat pacu jantung (102, 104, 107, 217) tidak disertakan.
+
+- **DS1** ({len(DS1)} rekaman) dipakai untuk **menyetel** ambang aturan deteksi aritmia.
+- **DS2** ({len(DS2)} rekaman, pasien lain) dipakai untuk **menguji** aturan itu.
+
+Contoh: **100** hampir semuanya normal, **119** banyak detak V (bigemini), **201** fibrilasi atrium.
+Berkas diunduh dari PhysioNet saat pertama kali dipilih.""", "Penjelasan", sb)
         try:
             rec = _load_mit(name)
         except Exception as e:  # tanpa internet atau berkas rusak
@@ -97,6 +155,9 @@ def sidebar_record() -> Record | None:
         _keep("syn", "SIN-02")
         sid = sb.selectbox("Contoh", list(SAMPLES), key="syn", on_change=_save, args=("syn",),
                            format_func=lambda s: f"{s} · {SAMPLES[s][0]}")
+        jelaskan("Contoh sintetis dibuat dari rumus bentuk gelombang P, QRS, dan T, lalu ditambah derau buatan "
+                 "(garis dasar bergeser, jala-jala listrik, getaran otot). Setiap contoh mewakili satu pola:\n\n"
+                 + "\n".join(f"- **{k}** — {v[0]}, HR dasar {v[2]['hr']} bpm" for k, v in SAMPLES.items()), "Penjelasan", sb)
         rec = _load_syn(sid)
     else:
         rec = _upload_section(sb)
@@ -115,8 +176,14 @@ def _upload_section(sb) -> Record | None:
     fs = sb.number_input("Frekuensi sampling (Hz)", 50, 2000, step=1, key="up_fs", on_change=_save, args=("up_fs",),
                          help="Dipakai untuk CSV/TXT dan .mat yang tidak menyimpan frekuensi sampling. "
                               "WFDB, EDF, dan HL7 aECG membaca nilainya dari berkas.")
-    with sb.expander("Format yang didukung"):
-        st.markdown(_upload_help())
+    jelaskan(lambda: (st.markdown(
+        "**Berkas EKG:** untuk MIT-BIH pilih tiga berkas bernomor sama sekaligus: `.hea` (keterangan), "
+        "`.dat` (sinyal), `.atr` (anotasi ahli, opsional).\n\n"
+        "**Frekuensi sampling (fs)** = banyaknya titik sinyal per detik. Hanya dipakai untuk CSV/TXT dan .mat; "
+        "format lain membacanya dari berkas. Semua sinyal lalu disamakan ke 360 Hz:"),
+        st.latex(r"\text{mV}=\dfrac{\text{nilai ADC}-\text{titik nol}}{\text{penguatan}}\qquad "
+                 r"\text{durasi}=\dfrac{\text{jumlah titik}}{f_s}"),
+        st.markdown(_upload_help())), "Penjelasan unggah", sb)
     if "upload" not in st.session_state:
         sb.info("Unggah berkas untuk mulai. Untuk WFDB, pilih .hea dan .dat (serta .atr bila ada) sekaligus.")
         return None
@@ -135,6 +202,9 @@ def _upload_section(sb) -> Record | None:
         _keep("up_ch", ch, names)
         ch = sb.selectbox("Sadapan", names, key="up_ch", on_change=_save, args=("up_ch",),
                           help="Rekaman berisi beberapa sadapan. Sadapan II (MLII) paling mirip dengan MIT-BIH.")
+        jelaskan("**Sadapan** = pasangan elektroda yang merekam sinyal; tiap sadapan melihat jantung dari arah berbeda, "
+                 "sehingga bentuk gelombangnya berbeda. Pilih **MLII / II**, karena ambang aturan disetel pada sadapan ini.",
+                 "Penjelasan", sb)
     try:
         return to_record(up, ch)
     except ValueError as e:
@@ -158,6 +228,14 @@ def window_controls(rec: Record) -> tuple[float, float]:
                           on_change=_save, args=("start",))
     else:
         start = 0.0
+    jelaskan(f"""**Jendela waktu** menentukan bagian sinyal yang **digambar** di grafik. Rekaman 30 menit berisi
+{fint(30 * 60 * 360)} titik, terlalu rapat bila digambar sekaligus.
+
+- **Lebar:** panjang potongan yang ditampilkan (5–30 detik).
+- **Mulai:** detik awal potongan. Geser untuk melihat bagian lain.
+
+Perhitungan (jumlah detak, HR, deteksi aritmia) tetap memakai **seluruh** rekaman, bukan hanya jendela ini.
+Sekarang: detik {fmt(start, 1)} sampai {fmt(start + width, 1)}.""", "Penjelasan", sb)
     return start, start + width
 
 
@@ -200,6 +278,7 @@ def cached_classification(uid: str, _rec: Record, model_name: str) -> dict | Non
 # ---------- grafik ----------
 def ecg_figure(t0: float, t1: float, height: int = 300) -> go.Figure:
     """Grafik bergaya kertas EKG: garis besar 1 s / 0,5 mV, garis kecil 0,2 s / 0,1 mV."""
+    t0, t1 = float(t0), float(t1)          # nilai NumPy membuat Plotly menolak opsi boolean
     span = t1 - t0
     fig = go.Figure()
     fig.update_layout(height=height, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor=PAPER,

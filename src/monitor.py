@@ -74,8 +74,9 @@ _HTML = r"""
   }
 
   function draw() {
+    if (!(S.w > 0 && S.h > 0)) { S = size(); if (!(S.w > 0 && S.h > 0)) return; }  // masih tersembunyi: jangan menggambar
     const {w, h} = S;
-    const win = 8;                                  // detik per sapuan
+    const win = 8;                                 // detik per sapuan
     const pxmm = w / (win * 25);                    // 25 mm/s
     const mid = h * 0.55, Y = v => mid - (v - base) * 10 * pxmm;   // 10 mm/mV
     ctx.fillStyle = '#fffdfc'; ctx.fillRect(0, 0, w, h);

@@ -32,7 +32,7 @@ FORMATS = {
     "CSV / TXT": "Satu kolom per sadapan, boleh dengan baris judul. Kolom waktu dikenali otomatis.",
 }
 EXTENSIONS = ["hea", "dat", "atr", "qrs", "edf", "xml", "mat", "csv", "txt"]
-MIN_S, MAX_S = 10.0, 1800.0
+MIN_S, MAX_S = 10.0, 1860.0  # 31 menit, agar rekaman MIT-BIH (30 menit 6 detik) tidak terpotong
 
 
 @dataclass
@@ -346,7 +346,7 @@ def to_record(up: Upload, channel: str, target_fs: float = FS_MITBIH) -> Record:
         raise ValueError(f"Rekaman hanya {dur:.1f} detik. Minimal {MIN_S:.0f} detik agar detak dapat dianalisis.")
     if dur > MAX_S:
         x = x[: int(MAX_S * fs)]
-        notes.append(f"Rekaman {dur / 60:.0f} menit dipotong menjadi 30 menit pertama.")
+        notes.append(f"Rekaman {dur / 60:.0f} menit dipotong menjadi 31 menit pertama.")
     sig = resample_to(x, fs, target_fs)
     peaks = labels = None
     if up.r_peaks is not None:
