@@ -6,6 +6,8 @@ from src.file_formats import FORMATS
 ui.page_setup("Tentang")
 ui.eyebrow("Tentang")
 st.title("Dataset, format berkas, dan metode")
+from src.identitas import ANGGOTA, JUDUL, KELOMPOK  # noqa: E402
+st.markdown(f"**{JUDUL}** · {KELOMPOK}: " + "; ".join(f"{nama} ({nrp})" for nrp, nama in sorted(ANGGOTA)))
 st.warning("**Bukan alat diagnosis medis.** Aplikasi ini dibuat untuk pembelajaran pengolahan sinyal digital. "
            "Hasilnya tidak boleh dipakai untuk keputusan klinis.")
 
@@ -16,22 +18,21 @@ with c1:
              "posisi setiap detak dari dokter. Aplikasi memakai kanal MLII dan menyediakan 44 rekaman "
              "(rekaman alat pacu 102, 104, 107, dan 217 tidak disertakan).")
     st.subheader("Metode")
-    st.write("Band-pass Butterworth orde 4, 0,5–40 Hz dengan penyaringan dua arah (sosfiltfilt), pilihan notch 50/60 Hz "
-             "dan filter median; deteksi puncak R dengan Pan-Tompkins (band-pass 5–15 Hz, turunan, kuadrat, integrasi "
-             "150 ms, ambang adaptif, refrakter 200 ms, cek gelombang T, pencarian mundur); HR = 60 / RR, SDNN, dan RMSSD.")
-    st.write("Klasifikasi: 38 fitur per detak (6 fitur RR, 14 morfologi, 10 wavelet db4 level 4, 8 fitur relatif "
-             "terhadap detak median pasien). Model Random Forest, SVM RBF, dan k-NN dilatih pada DS1 dan diuji pada DS2 "
-             "(pembagian per pasien menurut de Chazal dkk., 2004), dengan bobot keputusan per kelas yang disetel "
-             "hanya pada DS1. Kelas mengikuti standar AAMI: N, S, V (F dan Q tidak diklasifikasi).")
-    st.write("Ringkasan irama (berbasis aturan): detak prematur sering bila S+V ≥ 1% detak; bradikardia bila HR < 60 bpm, "
-             "takikardia bila > 100 bpm; keteraturan dinilai per 30 interval RR (RR di sekitar detak V dibuang), "
-             "potongan tidak teratur bila median selisih RR berturutan > 8% median RR, dan curiga fibrilasi atrium bila "
-             "≥ 50% potongan tidak teratur.")
+    st.write("Band-pass Butterworth orde 4, 0,5–40 Hz dengan penyaringan dua arah (sosfiltfilt); deteksi puncak R dengan "
+             "Pan-Tompkins (band-pass 5–15 Hz, turunan, kuadrat, integrasi 150 ms, ambang adaptif, refrakter 200 ms, cek "
+             "gelombang T, pencarian mundur); HR = 60 / rata-rata RR.")
+    st.write("Deteksi aritmia (berbasis aturan, tanpa machine learning): bradikardia bila HR < 60 bpm, takikardia bila "
+             "> 100 bpm; detak datang lebih awal bila RR < 0,88 × median 17 RR di sekitarnya dan RR sesudahnya > 1,2 × RR itu; "
+             "bentuk QRS berbeda bila korelasi QRS dengan detak khas pasien < 0,90; dugaan detak prematur menjadi tanda "
+             "aritmia bila ≥ 1% detak. Keteraturan dinilai per 30 interval RR (RR di sekitar detak berbentuk berbeda "
+             "dibuang); potongan tidak teratur bila median selisih RR berturutan > 9% median RR; ≥ 50% potongan → curiga "
+             "fibrilasi atrium, 20–50% → ada periode tidak teratur. Ambang disetel hanya pada DS1 MIT-BIH (pembagian per "
+             "pasien menurut de Chazal dkk., 2004).")
     st.subheader("Keterbatasan")
     st.write("Rekaman yang sangat berderau atau berisi banyak artefak gerakan dapat menurunkan akurasi deteksi. "
              "Rekaman lebih dari 30 menit hanya dianalisis 30 menit pertamanya. Contoh sintetis hanya untuk demo. "
-             "Model hanya dilatih pada sadapan MLII MIT-BIH; pada sadapan atau alat rekam lain hasil klasifikasi bisa "
-             "kurang tepat, dan detak S masih sering tertukar dengan N.")
+             "Ambang aturan disetel pada sadapan MLII MIT-BIH. Detak prematur yang beruntun bisa terlewat; flutter "
+             "yang teratur dan blok jantung tidak diperiksa.")
 with c2:
     st.subheader("Format berkas yang bisa diunggah")
     st.markdown("\n".join(f"- **{k}** — {v}" for k, v in FORMATS.items()))
