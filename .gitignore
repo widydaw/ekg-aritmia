@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+# Rekaman MIT-BIH tidak diunggah; aplikasi mengunduh rekaman yang dipilih dari PhysioNet.
+data/
+# Model terlatih (models/*.joblib) SENGAJA diunggah agar aplikasi di server tidak melatih ulang.
